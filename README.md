@@ -5,7 +5,25 @@ CVMatch is an explainable, responsibility-first resume-to-job matching applicati
 - **Candidate Mode:** Analyzes 1 resume against 1 job posting to provide a match breakdown, missing requirements, keywords, and tailoring advice.
 - **Recruiter Mode:** Anonymizes resumes before scoring and produces an explained, evidence-backed candidate ranking as human decision support.
 
-> **Status:** Phase 2 parsing and structured extraction complete. See [docs/PLAN.md](docs/PLAN.md) for the living architecture and phase roadmap.
+> **Status:** Phase 3 matching and evidence-backed explanation engine complete. See [docs/PLAN.md](docs/PLAN.md) for the living architecture and phase roadmap.
+
+## Scoring Formula & Explainability
+
+`score_match()` strictly accepts `AnonymizedCVData` (never raw `CVData` with contact or protected attributes) and computes a transparent weighted score from 0 to 100:
+
+$$\text{raw\_score} = \sum_{c} \frac{w_c}{100} \cdot s_c$$
+
+| Category | Weight ($w_c$) | What It Evaluates |
+|---|---:|---|
+| `mandatory_rules` | 25% | `must_have_requirements` + mandatory languages (years, degree, skills, rules) |
+| `technical_skills` | 25% | Normalized & synonym-mapped coverage of `tech_stack` (e.g. `JS` = `JavaScript`, `Postgres` = `PostgreSQL`) |
+| `semantic_relevance` | 25% | Cosine similarity via `EmbeddingClient` (`mock` for CI/dev, lazy `sentence-transformers` multilingual model for runtime) |
+| `experience_alignment` | 10% | Estimated years of experience vs `min_years_experience` |
+| `languages_location_mode` | 10% | Required/preferred languages (CEFR-aware) and `work_mode` (unspecified constraints add no penalty) |
+| `nice_to_have` | 5% | Preferred qualifications without outweighing mandatory gaps |
+
+- **Mandatory Requirement Cap (`MUST_HAVE_SCORE_CAP = 60.0`):** If any mandatory requirement is unmet, `overall_score = min(raw_score, MUST_HAVE_SCORE_CAP)`. `MatchResult` always returns both `raw_score` and `overall_score`, `cap_applied`, `cap_value`, `capped_by_requirements`, and an explicit warning.
+- **Substring-Verified Evidence:** `explain_match()` verifies every quoted snippet against the original resume text and drops any quote that is not a verifiable substring, while respecting `output_language` (`auto | es | en`).
 
 ## Privacy Note (In-Memory Parsing)
 
