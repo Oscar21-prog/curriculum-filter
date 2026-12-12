@@ -1,1 +1,5 @@
-"""Evidence-backed match explanation and candidate advice (implemented in Phase 3-4)."""
+"""Evidence-backed explanation utilities."""
+
+from cvmatch.core.explain.explainer import explain_match, is_verifiable_quote
+
+__all__ = ["explain_match", "is_verifiable_quote"]
