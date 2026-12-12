@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Responsible, explainable resume-to-job matching with Candidate advice and anonymized Recruiter ranking."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { file = "LICENSE" }
+license = "MIT"
 dependencies = [
     "fastapi>=0.115.0,<1.0.0",
     "uvicorn[standard]>=0.30.0,<1.0.0",
