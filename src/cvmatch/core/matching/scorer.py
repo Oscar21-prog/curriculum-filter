@@ -321,10 +321,16 @@ def score_match(
         cap_applied = True
         cap_value: float | None = cap_threshold
         overall_score = round(min(raw_score, cap_threshold), 2)
-        warnings.append(
-            f"Score capped at {cap_threshold:.1f}/100 (raw score {raw_score:.1f}) due to unmet "
-            f"mandatory requirement(s): {', '.join(capped_by)}."
-        )
+        if raw_score > cap_threshold:
+            warnings.append(
+                f"Score capped at {cap_threshold:.1f}/100 (raw score {raw_score:.1f}) due to unmet "
+                f"mandatory requirement(s): {', '.join(capped_by)}."
+            )
+        else:
+            warnings.append(
+                f"Cap triggered but not binding (raw score {raw_score:.1f} is already below "
+                f"{cap_threshold:.1f}). Unmet mandatory requirement(s): {', '.join(capped_by)}."
+            )
     else:
         cap_applied = False
         cap_value = None

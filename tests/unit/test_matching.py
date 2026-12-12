@@ -88,6 +88,9 @@ def test_categories_and_edge_cases_in_isolation() -> None:
     assert by_name["experience_alignment"].raw_score == 0.0
     assert by_name["nice_to_have"].raw_score == 0.0
     assert abs(sum(c.weight for c in res_strict.category_breakdown) - 100.0) < 1e-6
+    assert res_strict.raw_score <= 60.0
+    assert any("Cap triggered but not binding" in warning for warning in res_strict.warnings)
+    assert not any("Score capped at" in warning for warning in res_strict.warnings)
     for cat, expected_weight in CATEGORY_WEIGHTS.items():
         assert by_name[cat].weight == expected_weight
 

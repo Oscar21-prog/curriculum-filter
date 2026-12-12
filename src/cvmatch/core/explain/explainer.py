@@ -75,9 +75,8 @@ def _format_deterministic_explanation(
                 )
             else:
                 parts.append(
-                    f"Límite por requisito obligatorio ({cap_value:.1f}/100) activo por: "
-                    f"{', '.join(capped_by)} (la puntuación bruta {raw_score:.1f}/100 ya es "
-                    "inferior al límite)."
+                    f"Límite activado pero no vinculante (la puntuación bruta {raw_score:.1f} ya "
+                    f"es inferior a {cap_value:.1f}); requisito(s): {', '.join(capped_by)}."
                 )
         if met_preview:
             parts.append(f"Requisitos cubiertos o parciales: {met_preview}.")
@@ -103,9 +102,8 @@ def _format_deterministic_explanation(
             )
         else:
             parts.append(
-                f"Mandatory requirement cap ({cap_value:.1f}/100) is active due to unmet "
-                f"requirement(s): {', '.join(capped_by)} "
-                f"(raw score {raw_score:.1f}/100 is already below the cap)."
+                f"Cap triggered but not binding (raw score {raw_score:.1f} is already below "
+                f"{cap_value:.1f}); unmet mandatory requirement(s): {', '.join(capped_by)}."
             )
     if met_preview:
         parts.append(f"Met or partially met requirements: {met_preview}.")

@@ -13,6 +13,36 @@ HUMAN_DECISION_NOTICE = (
     "This tool supports the decision but does not replace it. "
     "The final decision must be made by a person."
 )
+_ERROR_MESSAGES = {
+    "corrupted_document": "The document is corrupted. Upload a valid file.",
+    "empty_document": "The file is empty. Upload a non-empty PDF, DOCX, or TXT file.",
+    "encrypted_document": (
+        "The document is encrypted or password-protected. Upload an unencrypted file."
+    ),
+    "unsupported_file_type": "Unsupported file type. Use PDF, DOCX, or TXT.",
+    "file_too_large": "The file is too large for the configured limit.",
+    "page_limit_exceeded": "The document exceeds the configured page limit.",
+    "total_size_too_large": "The total resume batch size is too large.",
+    "analysis_error": "The resume could not be analyzed and was not ranked.",
+    "no_valid_resumes": "No resume could be parsed and analyzed.",
+}
+
+
+def _readable_error(
+    detail: Any,
+    *,
+    filename: str | None = None,
+    job: bool = False,
+) -> str:
+    """Convert API error payloads into concise user-facing text without raw dicts."""
+    code = str(detail.get("code", "unknown_error")) if isinstance(detail, dict) else "unknown_error"
+    if job and code == "corrupted_document":
+        extension = filename.rsplit(".", 1)[-1].upper() if filename and "." in filename else "file"
+        return f"The job posting could not be read (corrupted {extension}). Upload a valid file."
+    message = _ERROR_MESSAGES.get(
+        code, "The document could not be processed. Check the file and try again."
+    )
+    return f"{filename}: {message}" if filename else message
 
 
 def _unique_evidence(evidence: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -39,6 +69,23 @@ def _show_requirements(title: str, requirements: list[dict[str, Any]]) -> None:
         st.write(f"{icon} **{requirement.get('requirement', '')}** — {status}")
 
 
+def _cap_notice(result: dict[str, Any], *, recruiter: bool = False) -> str:
+    """Return accurate wording for a binding or non-binding triggered cap."""
+    raw_score = result["raw_score"]
+    cap_value = result["cap_value"]
+    if raw_score <= cap_value:
+        return (
+            f"Cap triggered but not binding (raw score {raw_score:.1f} is already below "
+            f"{cap_value:.1f})."
+        )
+    if recruiter:
+        return f"Cap applied at {cap_value:.1f}/100; raw score was {raw_score:.1f}/100."
+    return (
+        f"Score capped at {cap_value:.1f}/100 because mandatory requirements were unmet. "
+        f"Raw score: {raw_score:.1f}/100."
+    )
+
+
 def _show_result(payload: dict[str, Any]) -> None:
     """Render the typed Candidate API response."""
     result = payload["match_result"]
@@ -51,11 +98,8 @@ def _show_result(payload: dict[str, Any]) -> None:
     third.metric("Confidence", result["confidence_level"])
 
     if result["cap_applied"]:
-        st.warning(
-            "Score capped at "
-            f"{result['cap_value']:.1f}/100 because mandatory requirements were unmet. "
-            f"Raw score: {raw_score:.1f}/100."
-        )
+        cap_notice = _cap_notice(result)
+        (st.warning if raw_score > result["cap_value"] else st.info)(cap_notice)
     for warning in result.get("warnings", []):
         st.info(warning)
 
@@ -145,7 +189,7 @@ def _show_recruiter_result(payload: dict[str, Any]) -> None:
     if errors:
         st.subheader("Files not ranked")
         for error in errors:
-            st.error(f"{error['filename']}: {error['message']} ({error['code']})")
+            st.error(_readable_error(error, filename=error.get("filename")))
 
     for candidate in ranked:
         result = candidate["match_result"]
@@ -155,10 +199,8 @@ def _show_recruiter_result(payload: dict[str, Any]) -> None:
             second.metric("Raw score", f"{result['raw_score']:.1f}/100")
             third.metric("Confidence", result["confidence_level"])
             if result["cap_applied"]:
-                st.warning(
-                    f"Cap applied at {result['cap_value']:.1f}/100; raw score was "
-                    f"{result['raw_score']:.1f}/100."
-                )
+                cap_notice = _cap_notice(result, recruiter=True)
+                (st.warning if result["raw_score"] > result["cap_value"] else st.info)(cap_notice)
             for warning in result.get("warnings", []):
                 st.info(warning)
             st.dataframe(
@@ -249,8 +291,8 @@ def _candidate_tab() -> None:
             st.error(f"API unavailable: {exc}")
             return
         if response.is_error:
-            detail = response.json().get("detail", response.text)
-            st.error(f"Candidate analysis failed: {detail}")
+            body = response.json()
+            st.error(f"Candidate analysis failed: {_readable_error(body.get('detail', body))}")
             return
         _show_result(response.json())
 
@@ -324,8 +366,20 @@ def _recruiter_tab() -> None:
             st.error(f"API unavailable: {exc}")
             return
         if response.is_error:
-            detail = response.json().get("detail", response.text)
-            st.error(f"Recruiter ranking failed: {detail}")
+            body = response.json()
+            if body.get("errors"):
+                st.warning(body.get("human_decision_notice", HUMAN_DECISION_NOTICE))
+                st.subheader("Files not ranked")
+                for error in body["errors"]:
+                    st.error(
+                        _readable_error(
+                            error,
+                            filename=error.get("filename"),
+                            job=error.get("filename") == getattr(job_file, "name", None),
+                        )
+                    )
+            else:
+                st.error(f"Recruiter ranking failed: {_readable_error(body.get('detail', body))}")
             return
         _show_recruiter_result(response.json())
 

@@ -128,6 +128,32 @@ def test_candidate_api_requires_exactly_one_job_input() -> None:
     assert both.json()["detail"]["code"] == "conflicting_job_inputs"
 
 
+def test_candidate_api_explains_non_binding_score_cap() -> None:
+    """The API distinguishes a triggered cap that did not lower a low raw score."""
+    response = _client().post(
+        "/candidate/analyze",
+        files={"resume": ("resume.txt", b"Summary:\nJunior candidate.", "text/plain")},
+        data={
+            "job_text": (
+                "Title: Senior Platform Engineer\n"
+                "Must-Have Requirements:\n"
+                "- Kubernetes production deployment\n"
+                "Tech Stack:\n"
+                "Kubernetes"
+            )
+        },
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["match_result"]["raw_score"] <= 60.0
+    assert any(
+        "Cap triggered but not binding" in warning
+        for warning in payload["match_result"]["warnings"]
+    )
+    assert "Cap triggered but not binding" in payload["match_result"]["explanation"]
+
+
 @pytest.mark.parametrize(
     ("resume_name", "job_name"),
     [
