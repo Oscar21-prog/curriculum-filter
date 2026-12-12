@@ -59,7 +59,8 @@ def _job_skill_targets(job: JobData) -> list[tuple[str, str]]:
         canonical = normalize_skill_name(raw)
         if canonical and canonical not in seen:
             seen.add(canonical)
-            pairs.append((raw.strip(), canonical))
+            display = _CANONICAL_DISPLAY_NAMES.get(canonical, raw.strip())
+            pairs.append((display, canonical))
 
     for raw in job.tech_stack:
         add(raw)

@@ -7,7 +7,7 @@ from cvmatch.core.explain import explain_match
 from cvmatch.core.extraction import parse_cv, parse_job
 from cvmatch.core.llm import MockLLMClient
 from cvmatch.core.matching import MockEmbeddingClient, cv_to_stripped_view, score_match
-from cvmatch.core.models import CandidateAdvice
+from cvmatch.core.models import CandidateAdvice, CVData, JobData
 from cvmatch.core.parsing import parse_document
 
 SYNTHETIC_DIR = Path(__file__).resolve().parents[2] / "data" / "synthetic"
@@ -76,3 +76,24 @@ def test_candidate_location_is_not_scored_as_neutral_fifty() -> None:
     )
     assert category.raw_score != 50.0
     assert any("location not evaluated" in warning.casefold() for warning in match_result.warnings)
+
+
+def test_missing_keywords_keep_ci_cd_as_one_token() -> None:
+    """Compound CI/CD terminology is reported as one missing keyword."""
+    cv = CVData(detected_language="en")
+    job = JobData(title="Platform Engineer", tech_stack=["CI/CD"])
+    match_result = score_match(
+        cv_to_stripped_view(cv),
+        job,
+        embedding_client=MockEmbeddingClient(),
+    )
+
+    advice = generate_candidate_advice(
+        cv,
+        job,
+        match_result,
+        source_text="Platform Engineer",
+        output_language="en",
+    )
+
+    assert advice.missing_keywords == ["CI/CD"]
