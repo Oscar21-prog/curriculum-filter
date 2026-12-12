@@ -140,6 +140,7 @@ Personal and protected attributes are isolated into dedicated sub-models so `ano
 - `rewrite_suggestions`: `list[SectionSuggestion]` (`section`, `current_gap`, `suggested_change`, `rationale`)
 - `improvement_priorities`: `list[PriorityAction]` (`priority`, `action`, `expected_impact`)
 - `output_language`: `Literal["es", "en"]`
+- `location_note`: explicit note when onsite/hybrid geographic compatibility was not evaluated
 - `disclaimer`: `str`
 
 ### `RecruiterRanking`
@@ -186,6 +187,11 @@ Personal and protected attributes are isolated into dedicated sub-models so `ano
    - Default embedding model: `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` behind an `EmbeddingProvider` interface, paired with a deterministic offline `mock` embedder for unit tests and CI.
    - Docker deployment uses a two-service `docker-compose.yml` (`api` + `ui`) built from a shared `Dockerfile` to preserve strict API/UI separation.
 
+6. **Candidate location handling:**
+   - Candidate mode does not turn an unavailable onsite/hybrid location check into a meaningful neutral score.
+   - `MatchResult.warnings`, the category rationale, `CandidateAdvice.location_note`, and a prioritized action explicitly say that location was not evaluated and must be checked by a person.
+   - Candidate uploads and job postings remain in memory only; the API does not write request content to logs or files.
+
 ## 4. Anonymization and prompt-injection defense
 
 ### Anonymization strategy
@@ -224,6 +230,6 @@ Personal and protected attributes are isolated into dedicated sub-models so `ano
 - **Phase 1:** Project foundation (`pyproject.toml`, `config.py`, core Pydantic models, `LLMClient` + `MockLLMClient` + `GeminiLLMClient`, `/health`, Ruff/mypy/pytest, CI, `Dockerfile`).
 - **Phase 2:** PDF (`pymupdf`), DOCX (`python-docx`), and TXT strictly in-memory parsing (`MAX_UPLOAD_SIZE_MB=5`, `MAX_RESUME_PAGES=15`, zero disk persistence), `parse_cv()`, `parse_job()`, Pydantic validation & injection sanitization.
 - **Phase 3:** Multilingual `EmbeddingClient` (`MockEmbeddingClient` + lazy `SentenceTransformersEmbeddingClient`), normalized skill/synonym coverage, deterministic hard rules, weighted `score_match()` (`raw_score` + `MUST_HAVE_SCORE_CAP = 60.0`), and substring-verified `explain_match()` (`auto | es | en`).
-- **Phase 4:** Candidate mode (`generate_advice()`, `/candidate/analyze`, Streamlit Candidate tab, `docker-compose.yml`).
+- **Phase 4:** Candidate mode implemented (`generate_candidate_advice()`, `/candidate/analyze`, Streamlit Candidate tab, `docker-compose.yml`, mock-provider API tests, privacy test, and bounded Gemini transient retries).
 - **Phase 5:** Anonymization (`anonymize_cv()`), Recruiter mode (`/recruiter/rank`, Streamlit Recruiter tab, human-decision banner, fairness tests).
 - **Phase 6:** Synthetic dataset, benchmark evaluation report, test coverage, `docs/responsibility.md`, and final `README.md`.
