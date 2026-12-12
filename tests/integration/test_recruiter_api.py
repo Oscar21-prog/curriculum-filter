@@ -177,6 +177,7 @@ def test_recruiter_api_enforces_count_and_total_size_limits() -> None:
     )
     assert too_many.status_code == 413
     assert too_many.json()["detail"]["code"] == "too_many_resumes"
+    assert too_many.json()["human_decision_notice"] == HUMAN_DECISION_NOTICE
 
     total_limited = _client(max_recruiter_total_size_mb=1).post(
         "/recruiter/rank",
@@ -203,8 +204,10 @@ def test_recruiter_api_rejects_missing_or_conflicting_job_input() -> None:
 
     assert missing.status_code == 400
     assert missing.json()["detail"]["code"] == "missing_job_input"
+    assert missing.json()["human_decision_notice"] == HUMAN_DECISION_NOTICE
     assert conflicting.status_code == 400
     assert conflicting.json()["detail"]["code"] == "conflicting_job_inputs"
+    assert conflicting.json()["human_decision_notice"] == HUMAN_DECISION_NOTICE
 
 
 class _SpyLLM(LLMClient):

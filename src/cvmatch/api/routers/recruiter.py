@@ -44,6 +44,7 @@ class RecruiterErrorResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     detail: dict[str, str]
+    human_decision_notice: str = HUMAN_DECISION_NOTICE
 
 
 class RecruiterBatchErrorResponse(BaseModel):
@@ -154,6 +155,14 @@ def _batch_error_response(errors: list[RecruiterError]) -> JSONResponse:
     return JSONResponse(status_code=422, content=payload)
 
 
+def _request_error_response(status_code: int, code: str, message: str) -> JSONResponse:
+    """Return validation errors with the same human-decision notice as ranked responses."""
+    payload = RecruiterErrorResponse(detail={"code": code, "message": message}).model_dump(
+        mode="json"
+    )
+    return JSONResponse(status_code=status_code, content=payload)
+
+
 @router.post(
     "/rank",
     response_model=RecruiterRanking,
@@ -216,37 +225,26 @@ async def rank_recruiter(
     """Extract, anonymize, score, explain, and rank a resume batch in memory."""
     settings = _settings_from_request(request)
     if not resumes:
-        raise HTTPException(
-            status_code=400,
-            detail={"code": "missing_resumes", "message": "Upload at least one resume."},
-        )
+        return _request_error_response(400, "missing_resumes", "Upload at least one resume.")
     if len(resumes) > settings.max_recruiter_resumes:
-        raise HTTPException(
-            status_code=413,
-            detail={
-                "code": "too_many_resumes",
-                "message": (
-                    f"Upload at most {settings.max_recruiter_resumes} resumes per request."
-                ),
-            },
+        return _request_error_response(
+            413,
+            "too_many_resumes",
+            f"Upload at most {settings.max_recruiter_resumes} resumes per request.",
         )
 
     has_job_text = job_text is not None and bool(job_text.strip())
     if has_job_text and job_file is not None:
-        raise HTTPException(
-            status_code=400,
-            detail={
-                "code": "conflicting_job_inputs",
-                "message": "Provide either job_text or job_file, not both.",
-            },
+        return _request_error_response(
+            400,
+            "conflicting_job_inputs",
+            "Provide either job_text or job_file, not both.",
         )
     if not has_job_text and job_file is None:
-        raise HTTPException(
-            status_code=400,
-            detail={
-                "code": "missing_job_input",
-                "message": "Provide non-empty job_text or a job_file.",
-            },
+        return _request_error_response(
+            400,
+            "missing_job_input",
+            "Provide non-empty job_text or a job_file.",
         )
 
     try:
