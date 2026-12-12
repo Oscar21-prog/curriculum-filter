@@ -3,9 +3,10 @@
 from typing import Annotated
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
-from cvmatch.config import Settings
+from cvmatch.config import HUMAN_DECISION_NOTICE, Settings
 from cvmatch.core.anonymization import (
     anonymize_cv,
     anonymized_cv_to_text,
@@ -43,6 +44,15 @@ class RecruiterErrorResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     detail: dict[str, str]
+
+
+class RecruiterBatchErrorResponse(BaseModel):
+    """Structured 422 response for invalid jobs or batches with no valid resumes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    errors: list[RecruiterError]
+    human_decision_notice: str = HUMAN_DECISION_NOTICE
 
 
 def _settings_from_request(request: Request) -> Settings:
@@ -138,6 +148,12 @@ def _batch_limit_error(filename: str) -> RecruiterError:
     )
 
 
+def _batch_error_response(errors: list[RecruiterError]) -> JSONResponse:
+    """Return a safe batch-level failure with the mandatory human notice."""
+    payload = RecruiterBatchErrorResponse(errors=errors).model_dump(mode="json")
+    return JSONResponse(status_code=422, content=payload)
+
+
 @router.post(
     "/rank",
     response_model=RecruiterRanking,
@@ -173,8 +189,8 @@ def _batch_limit_error(filename: str) -> RecruiterError:
             "description": "The job file type is unsupported.",
         },
         422: {
-            "model": RecruiterErrorResponse,
-            "description": "The job file is corrupted or encrypted.",
+            "model": RecruiterBatchErrorResponse,
+            "description": "The job file is invalid or no resume could be parsed.",
         },
     },
 )
@@ -196,7 +212,7 @@ async def rank_recruiter(
         OutputLanguage,
         Form(description="Ranking explanation language: auto, es, or en."),
     ] = "auto",
-) -> RecruiterRanking:
+) -> RecruiterRanking | JSONResponse:
     """Extract, anonymize, score, explain, and rank a resume batch in memory."""
     settings = _settings_from_request(request)
     if not resumes:
@@ -251,15 +267,7 @@ async def rank_recruiter(
         llm_client = create_llm_client(settings)
         job = parse_job(job_document, llm_client=llm_client)
     except ParsingError as exc:
-        status = 400 if isinstance(exc, EmptyDocumentError) else 415
-        if isinstance(exc, (FileTooLargeError, PageLimitExceededError)):
-            status = 413
-        elif isinstance(exc, (EncryptedDocumentError, CorruptedDocumentError)):
-            status = 422
-        raise HTTPException(
-            status_code=status,
-            detail={"code": _parsing_code(exc), "message": str(exc)},
-        ) from exc
+        return _batch_error_response([_file_error(job_filename, exc)])
 
     errors: list[RecruiterError] = []
     payloads: list[tuple[str, bytes]] = []
@@ -335,6 +343,17 @@ async def rank_recruiter(
             )
         except Exception:
             errors.append(_analysis_error(filename))
+
+    if not ranked:
+        if not errors:
+            errors.append(
+                RecruiterError(
+                    filename="(resume batch)",
+                    code="no_valid_resumes",
+                    message="No resume could be parsed and analyzed.",
+                )
+            )
+        return _batch_error_response(errors)
 
     return RecruiterRanking(
         job_title=job.title,

@@ -100,6 +100,72 @@ def test_recruiter_api_reports_bad_files_without_aborting_batch(
     assert payload["human_decision_notice"] == HUMAN_DECISION_NOTICE
 
 
+def test_recruiter_api_partial_batch_keeps_ranking_order_with_fake_pdf_and_docx() -> None:
+    """Fake PDF and DOCX files become errors while valid ranking order is unchanged."""
+    valid_files = _batch_files("cv_en_backend_strong.txt", "cv_es_fullstack_gaps.pdf")
+    valid_response = _client().post(
+        "/recruiter/rank",
+        files=[*valid_files, ("job_file", _job_file())],
+    )
+    mixed_response = _client().post(
+        "/recruiter/rank",
+        files=[
+            *valid_files,
+            ("resumes", ("fake.pdf", b"not a pdf", "application/pdf")),
+            ("resumes", ("fake.docx", b"not a docx", "application/vnd.openxmlformats")),
+            ("job_file", _job_file()),
+        ],
+    )
+
+    assert valid_response.status_code == 200
+    assert mixed_response.status_code == 200
+    valid_payload = valid_response.json()
+    mixed_payload = mixed_response.json()
+    assert [
+        (item["candidate_id"], item["rank"]) for item in valid_payload["ranked_candidates"]
+    ] == [(item["candidate_id"], item["rank"]) for item in mixed_payload["ranked_candidates"]]
+    assert mixed_payload["human_decision_notice"] == HUMAN_DECISION_NOTICE
+    assert {error["filename"]: error["code"] for error in mixed_payload["errors"]} == {
+        "fake.pdf": "corrupted_document",
+        "fake.docx": "corrupted_document",
+    }
+
+
+def test_recruiter_api_returns_structured_error_for_corrupt_job() -> None:
+    """An invalid job fails the request with errors and the human-decision notice."""
+    response = _client().post(
+        "/recruiter/rank",
+        files=[
+            ("resumes", _resume_file("cv_en_backend_strong.txt")),
+            ("job_file", ("broken.pdf", b"not a pdf", "application/pdf")),
+        ],
+    )
+
+    assert response.status_code == 422
+    payload = response.json()
+    assert payload["errors"][0]["filename"] == "broken.pdf"
+    assert payload["errors"][0]["code"] == "corrupted_document"
+    assert payload["human_decision_notice"] == HUMAN_DECISION_NOTICE
+
+
+def test_recruiter_api_returns_structured_error_when_no_resume_is_valid() -> None:
+    """An all-failed resume batch returns 422 without exposing document content."""
+    response = _client().post(
+        "/recruiter/rank",
+        files=[
+            ("resumes", ("fake.pdf", b"not a pdf", "application/pdf")),
+            ("resumes", ("fake.docx", b"not a docx", "application/vnd.openxmlformats")),
+        ],
+        data={"job_text": "Title: Synthetic role"},
+    )
+
+    assert response.status_code == 422
+    payload = response.json()
+    assert {error["code"] for error in payload["errors"]} == {"corrupted_document"}
+    assert payload["human_decision_notice"] == HUMAN_DECISION_NOTICE
+    assert all("not a pdf" not in str(error) for error in payload["errors"])
+
+
 def test_recruiter_api_enforces_count_and_total_size_limits() -> None:
     """Batch limits reject excess resumes and stop reading after total bytes are exceeded."""
     too_many = _client(max_recruiter_resumes=1).post(
