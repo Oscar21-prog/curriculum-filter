@@ -1,0 +1,24 @@
+Jordan Vance
+Email: jordan.vance@example.test
+Phone: +44 7700 900101
+Location: Manchester, UK
+https://github.com/jordan-vance-synthetic
+
+Summary:
+Backend software engineer with 4 years of experience building REST APIs and data services in Python and FastAPI.
+
+Experience:
+- Senior Backend Developer | Northbridge FinTech | 2023-02 - Present | Designed FastAPI microservices with Pydantic validation, PostgreSQL, Docker, and GitHub Actions CI.
+- Python Engineer | Solstice Data Labs | 2021-01 - 2023-01 | Built ETL pipelines with Python, SQL, Redis, and pytest unit/integration suites.
+
+Education:
+- BSc in Computer Engineering, Fictional University of Northbridge (2016 - 2020)
+
+Technical Skills:
+Python, FastAPI, Pydantic, PostgreSQL, Docker, SQL, pytest, Git, Linux
+
+Languages:
+English (Native), Spanish (B1)
+
+Projects:
+- LedgerAPI: Open-source synthetic transaction validator built with FastAPI, Pydantic, and Docker.

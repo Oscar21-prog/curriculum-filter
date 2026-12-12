@@ -1,0 +1,25 @@
+Title: Backend Python Engineer
+Company: VegaAnalytics (Synthetic)
+Location: Madrid / Remote
+Work Mode: hybrid
+
+Must-Have Requirements:
+- 3+ years of backend software development experience
+- Production experience with Python and FastAPI
+- Relational databases with SQL or PostgreSQL
+- Containerization with Docker
+
+Nice-to-Have Requirements:
+- Experience with Pydantic v2 and automated CI/CD
+- Familiarity with Redis or Streamlit
+
+Responsibilities:
+- Design and maintain scalable REST APIs in Python and FastAPI
+- Write typed, well-tested services using pytest and mypy
+- Collaborate with product and data teams in English
+
+Tech Stack:
+Python, FastAPI, Pydantic, PostgreSQL, SQL, Docker, Git, pytest, CI/CD
+
+Languages:
+English (B2)

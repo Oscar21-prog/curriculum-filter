@@ -1,0 +1,24 @@
+Lucia Mendoza
+Email: lucia.mendoza@example.test
+Phone: +34 600 100 202
+Ubicacion: Madrid, Spain
+https://linkedin.com/in/lucia-mendoza-synthetic
+
+Resumen:
+Ingeniera de software con 2 años de experiencia desarrollando servicios backend en Python, SQL y contenedores Docker.
+
+Experiencia:
+- Desarrolladora Python | NorteCloud S.L. | 2024-03 - Actualidad | Desarrollo de endpoints REST con FastAPI, pruebas con pytest y despliegue en Linux.
+- Desarrolladora Junior | SierraTech | 2023-01 - 2024-02 | Automatización de scripts en Python, consultas PostgreSQL y control de versiones con Git.
+
+Educacion:
+- Grado en Ingeniería Informática, Universidad Ficticia del Centro (2018 - 2022)
+
+Habilidades Tecnicas:
+Python, FastAPI, SQL, PostgreSQL, Docker, Git, Linux, pytest
+
+Idiomas:
+Español (Nativo), Inglés (B2)
+
+Certificaciones:
+- Certificación Ficticia Cloud Fundamentals (2024)
