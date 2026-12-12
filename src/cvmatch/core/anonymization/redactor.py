@@ -21,10 +21,17 @@ from cvmatch.core.models import (
 
 _EMAIL_RE = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
 _URL_RE = re.compile(r"(?i)(?:https?://|www\.)[^\s<>]+")
-_PHONE_CANDIDATE_RE = re.compile(r"(?<!\w)\+?\d(?:[\d\s().-]*\d)?(?!\w)")
-_YEAR_RANGE_RE = re.compile(
-    r"\b(?:19|20)\d{2}\s*[-–]\s*(?:(?:19|20)\d{2}|present|actual|presente)\b",
+_DATE_ATOM = (
+    r"(?:(?:19|20)\d{2}(?:[-/](?:0?[1-9]|1[0-2]))?|"
+    r"(?:0?[1-9]|1[0-2])/\d{4})"
+)
+_DATE_CURRENT = r"(?:present|actual|actualidad|presente|current)"
+_DATE_PROTECT_RE = re.compile(
+    rf"(?<!\w)(?:{_DATE_ATOM}(?:\s*(?:[-–—]|to|a)\s*(?:{_DATE_ATOM}|{_DATE_CURRENT}))?)(?!\w)",
     re.IGNORECASE,
+)
+_PHONE_CANDIDATE_RE = re.compile(
+    r"(?<!\w)(?:\+\d[\d\s().-]*\d|\(?\d{1,4}\)?(?:[\s.-]+\d{1,4}){2,4}|\d{9,15})(?!\w)"
 )
 _AGE_RE = re.compile(r"(?i)\b(?:age|edad)\s*[:\-]?\s*\d{1,3}\b")
 _DOB_RE = re.compile(
@@ -101,12 +108,32 @@ def _replace_pattern(
     return value
 
 
+def _protect_dates(value: str) -> tuple[str, dict[str, str]]:
+    """Temporarily protect date tokens and ranges from phone matching."""
+    protected: dict[str, str] = {}
+
+    def replace(match: re.Match[str]) -> str:
+        marker = f"\ue100{chr(0xE200 + len(protected))}\ue101"
+        protected[marker] = match.group(0)
+        return marker
+
+    return _DATE_PROTECT_RE.sub(replace, value), protected
+
+
+def _restore_dates(value: str, protected: dict[str, str]) -> str:
+    """Restore date tokens after phone matching has finished."""
+    for marker, original in protected.items():
+        value = value.replace(marker, original)
+    return value
+
+
 def _redact_phones(value: str, counts: dict[str, int]) -> str:
-    """Redact phone-like sequences with at least nine digits, not employment years."""
+    """Redact phone-like sequences with nine to fifteen digits."""
 
     def replace(match: re.Match[str]) -> str:
         candidate = match.group(0)
-        if _YEAR_RANGE_RE.fullmatch(candidate) or len(re.sub(r"\D", "", candidate)) < 9:
+        digit_count = len(re.sub(r"\D", "", candidate))
+        if not 9 <= digit_count <= 15 or _DATE_PROTECT_RE.fullmatch(candidate):
             return candidate
         counts["phone"] = counts.get("phone", 0) + 1
         return _PLACEHOLDERS["phone"]
@@ -156,7 +183,8 @@ def _name_parts(full_name: str | None) -> list[str]:
 def _scrub_text(value: str, cv: CVData, counts: dict[str, int]) -> str:
     """Scrub one non-technology text field deterministically."""
     value = _replace_pattern(value, _EMAIL_RE, _PLACEHOLDERS["email"], counts, "email")
-    value = _redact_phones(value, counts)
+    protected_dates, date_markers = _protect_dates(value)
+    value = _restore_dates(_redact_phones(protected_dates, counts), date_markers)
     value = _replace_pattern(value, _URL_RE, _PLACEHOLDERS["url"], counts, "url")
     value = _replace_pattern(value, _DOB_RE, _PLACEHOLDERS["age"], counts, "age")
     value = _replace_pattern(value, _AGE_RE, _PLACEHOLDERS["age"], counts, "age")

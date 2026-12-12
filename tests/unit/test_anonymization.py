@@ -1,10 +1,14 @@
 """Unit tests for deterministic Recruiter-mode anonymization."""
 
+from pathlib import Path
+
 from cvmatch.core.anonymization import (
     anonymize_cv,
     anonymized_cv_to_text,
     assign_stable_candidate_ids,
 )
+from cvmatch.core.extraction import parse_cv
+from cvmatch.core.llm import MockLLMClient
 from cvmatch.core.models import (
     CertificationItem,
     ContactInfo,
@@ -13,6 +17,9 @@ from cvmatch.core.models import (
     ProjectItem,
     ProtectedMetadata,
 )
+from cvmatch.core.parsing import parse_document
+
+SYNTHETIC_DIR = Path(__file__).resolve().parents[2] / "data" / "synthetic"
 
 
 def _sample_cv(name: str = "Ána Java Smith", skill: str = "Java") -> CVData:
@@ -108,6 +115,64 @@ def test_anonymization_preserves_year_ranges_and_technology_names() -> None:
     assert "Java" in anonymized.technical_skills
     assert "CI/CD" in text
     assert "[REDACTED_PHONE]" in text
+
+
+def test_year_month_date_ranges_are_preserved_and_not_counted_as_phones() -> None:
+    """Year-month ranges and current-date words never inflate phone redactions."""
+    dates = (
+        "2021-05 - 2023-12; 2023-02 - Present; 2024-03 - Actualidad; "
+        "05/2021 - 12/2023; 2021/05 to 2023/12; 2022 a presente."
+    )
+    anonymized = anonymize_cv(
+        CVData(
+            summary=dates,
+            experience=[ExperienceItem(role="Engineer", description=dates)],
+        )
+    )
+
+    text = anonymized_cv_to_text(anonymized)
+    assert "2021-05 - 2023-12" in text
+    assert "2023-02 - Present" in text
+    assert "2024-03 - Actualidad" in text
+    assert "05/2021 - 12/2023" in text
+    assert "2021/05 to 2023/12" in text
+    assert "2022 a presente" in text
+    assert "[REDACTED_PHONE]" not in text
+    assert anonymized.anonymization_report.redaction_counts.get("phone", 0) == 0
+    assert anonymized.anonymization_report.redaction_count == 0
+
+
+def test_real_phone_formats_are_still_redacted() -> None:
+    """International and grouped phone formats are all redacted."""
+    phones = (
+        "+34 600 123 456",
+        "600-123-456",
+        "(600) 123 456",
+        "600 12 34 56",
+        "+1 415-555-0100",
+    )
+    anonymized = anonymize_cv(CVData(summary=" | ".join(phones)))
+    text = anonymized_cv_to_text(anonymized)
+
+    assert all(phone not in text for phone in phones)
+    assert text.count("[REDACTED_PHONE]") == len(phones)
+    assert anonymized.anonymization_report.redaction_counts["phone"] == len(phones)
+
+
+def test_synthetic_resume_dates_survive_anonymization() -> None:
+    """Synthetic CV experience dates remain available to recruiter explanations."""
+    llm = MockLLMClient()
+    expected_dates = {
+        "cv_en_backend_strong.txt": ("2023-02 - Present", "2021-01 - 2023-01"),
+        "cv_es_backend_mid.txt": ("2024-03 - Actualidad", "2023-01 - 2024-02"),
+    }
+
+    for filename, dates in expected_dates.items():
+        path = SYNTHETIC_DIR / "resumes" / filename
+        document = parse_document(path.read_bytes(), path.name)
+        anonymized = anonymize_cv(parse_cv(document, llm))
+        text = anonymized_cv_to_text(anonymized)
+        assert all(date in text for date in dates)
 
 
 def test_anonymization_matches_names_and_locations_across_case_and_accents() -> None:
