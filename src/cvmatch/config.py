@@ -53,6 +53,7 @@ class Settings(BaseSettings):
 
     must_have_score_cap: float = Field(default=DEFAULT_MUST_HAVE_SCORE_CAP, ge=0.0, le=100.0)
     max_upload_size_mb: int = Field(default=5, ge=1, le=50)
+    max_resume_pages: int = Field(default=15, ge=1, le=100)
     api_base_url: str = "http://localhost:8000"
 
 
