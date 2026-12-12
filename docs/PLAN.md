@@ -222,7 +222,7 @@ Personal and protected attributes are isolated into dedicated sub-models so `ano
 
 - **Phase 0:** Living plan approved (`docs: add phase 0 plan`).
 - **Phase 1:** Project foundation (`pyproject.toml`, `config.py`, core Pydantic models, `LLMClient` + `MockLLMClient` + `GeminiLLMClient`, `/health`, Ruff/mypy/pytest, CI, `Dockerfile`).
-- **Phase 2:** PDF/DOCX/TXT parsing, `parse_cv()`, `parse_job()`, Pydantic validation & injection sanitization.
+- **Phase 2:** PDF (`pymupdf`), DOCX (`python-docx`), and TXT strictly in-memory parsing (`MAX_UPLOAD_SIZE_MB=5`, `MAX_RESUME_PAGES=15`, zero disk persistence), `parse_cv()`, `parse_job()`, Pydantic validation & injection sanitization.
 - **Phase 3:** Multilingual embeddings, hard rules, skill matching, `score_match()`, and evidence-backed `explain_match()`.
 - **Phase 4:** Candidate mode (`generate_advice()`, `/candidate/analyze`, Streamlit Candidate tab, `docker-compose.yml`).
 - **Phase 5:** Anonymization (`anonymize_cv()`), Recruiter mode (`/recruiter/rank`, Streamlit Recruiter tab, human-decision banner, fairness tests).
