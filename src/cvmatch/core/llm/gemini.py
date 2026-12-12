@@ -15,6 +15,81 @@ from cvmatch.core.llm.base import (
 )
 
 
+def to_gemini_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """Convert a Pydantic JSON schema to the subset accepted by Gemini.
+
+    The returned schema is a new object. Pydantic remains the source of truth for
+    validating Gemini's response after generation; this function only adapts the
+    request schema to Gemini's response-schema dialect.
+    """
+    definitions = schema.get("$defs", {})
+    if not isinstance(definitions, dict):
+        definitions = {}
+
+    def transform(node: Any, resolving: tuple[str, ...] = ()) -> Any:
+        if isinstance(node, list):
+            return [transform(item, resolving) for item in node]
+        if not isinstance(node, dict):
+            return node
+
+        reference = node.get("$ref")
+        if reference is not None:
+            if not isinstance(reference, str) or not reference.startswith("#/$defs/"):
+                raise ValueError(f"Unsupported JSON schema reference: {reference!r}")
+            definition_name = reference.removeprefix("#/$defs/")
+            if definition_name in resolving:
+                raise ValueError(f"Cyclic JSON schema reference: {definition_name!r}")
+            definition = definitions.get(definition_name)
+            if not isinstance(definition, dict):
+                raise ValueError(f"Missing JSON schema definition: {definition_name!r}")
+
+            resolved = transform(definition, (*resolving, definition_name))
+            siblings = {key: value for key, value in node.items() if key != "$ref"}
+            if siblings and isinstance(resolved, dict):
+                resolved = {**resolved, **siblings}
+                return transform(resolved, resolving)
+            return resolved
+
+        any_of = node.get("anyOf")
+        if isinstance(any_of, list) and len(any_of) == 2:
+            null_variants = [
+                variant
+                for variant in any_of
+                if isinstance(variant, dict) and variant.get("type") == "null"
+            ]
+            non_null_variants = [variant for variant in any_of if variant not in null_variants]
+            if len(null_variants) == 1 and len(non_null_variants) == 1:
+                nullable_schema = transform(non_null_variants[0], resolving)
+                if isinstance(nullable_schema, dict):
+                    nullable_schema = {
+                        **nullable_schema,
+                        "nullable": True,
+                    }
+                    siblings = {key: value for key, value in node.items() if key != "anyOf"}
+                    if siblings:
+                        nullable_schema.update(transform(siblings, resolving))
+                    return nullable_schema
+
+        return {
+            key: transform(value, resolving)
+            for key, value in node.items()
+            if key
+            not in {
+                "$defs",
+                "$ref",
+                "additionalProperties",
+                "additional_properties",
+                "default",
+                "title",
+            }
+        }
+
+    transformed = transform(schema)
+    if not isinstance(transformed, dict):  # pragma: no cover - root schemas are objects
+        raise TypeError("JSON schema root must be an object")
+    return transformed
+
+
 class GeminiLLMClient(LLMClient):
     """Real LLM client backed by Google Gemini (google-genai SDK)."""
 
@@ -64,7 +139,7 @@ class GeminiLLMClient(LLMClient):
                     config=types.GenerateContentConfig(
                         system_instruction=system_prompt,
                         response_mime_type="application/json",
-                        response_schema=response_model,
+                        response_schema=to_gemini_schema(response_model.model_json_schema()),
                         temperature=0.0,
                     ),
                 )
