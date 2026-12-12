@@ -62,10 +62,15 @@ module = [
     "pymupdf.*",
     "docx",
     "docx.*",
+    "sentence_transformers",
+    "sentence_transformers.*",
 ]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-addopts = "-ra"
+addopts = "-ra -m 'not slow'"
+markers = [
+    "slow: tests that load real ML models from HuggingFace (skipped by default)",
+]
