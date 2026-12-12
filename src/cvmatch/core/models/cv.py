@@ -109,6 +109,7 @@ class AnonymizationReport(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     redacted_categories: list[str] = Field(default_factory=list)
+    redaction_counts: dict[str, int] = Field(default_factory=dict)
     redaction_count: int = Field(default=0, ge=0)
     passed: bool = True
     notes: list[str] = Field(default_factory=list)
