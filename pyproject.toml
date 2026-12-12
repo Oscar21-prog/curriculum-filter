@@ -64,6 +64,7 @@ module = [
     "docx.*",
     "sentence_transformers",
     "sentence_transformers.*",
+    "streamlit",
 ]
 ignore_missing_imports = true
 
