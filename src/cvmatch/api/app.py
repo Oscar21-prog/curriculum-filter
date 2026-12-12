@@ -4,6 +4,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from cvmatch.api.routers.candidate import router as candidate_router
 from cvmatch.config import Settings, get_settings
 from cvmatch.core.llm import (
     LLMConfigurationError,
@@ -35,6 +36,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ),
     )
     application.state.settings = cfg
+    application.include_router(candidate_router)
 
     @application.exception_handler(LLMConfigurationError)
     async def handle_llm_config_error(
