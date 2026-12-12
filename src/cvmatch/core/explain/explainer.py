@@ -54,7 +54,12 @@ def _format_deterministic_explanation(
 ) -> str:
     """Build a deterministic bilingual (ES/EN) explanation citing verified quotes."""
     evidence_preview = "; ".join(f'[{ev.source_section}] "{ev.quote[:120]}"' for ev in evidence[:3])
-    met_preview = ", ".join(a.requirement for a in met[:4])
+    met_preview = ", ".join(
+        f"{a.requirement} [{'parcial' if lang == 'es' else 'partial'}]"
+        if a.status == "partial"
+        else a.requirement
+        for a in met[:4]
+    )
     unmet_preview = ", ".join(a.requirement for a in unmet[:4])
 
     if lang == "es":
@@ -63,10 +68,17 @@ def _format_deterministic_explanation(
             f"(puntuación bruta ponderada: {raw_score:.1f}/100)."
         ]
         if cap_applied and cap_value is not None:
-            parts.append(
-                f"Se aplicó el límite máximo de {cap_value:.1f}/100 por incumplimiento de "
-                f"requisito(s) obligatorio(s): {', '.join(capped_by)}."
-            )
+            if raw_score > cap_value:
+                parts.append(
+                    f"Se aplicó el límite máximo de {cap_value:.1f}/100 por incumplimiento de "
+                    f"requisito(s) obligatorio(s): {', '.join(capped_by)}."
+                )
+            else:
+                parts.append(
+                    f"Límite por requisito obligatorio ({cap_value:.1f}/100) activo por: "
+                    f"{', '.join(capped_by)} (la puntuación bruta {raw_score:.1f}/100 ya es "
+                    "inferior al límite)."
+                )
         if met_preview:
             parts.append(f"Requisitos cubiertos o parciales: {met_preview}.")
         if unmet_preview:
@@ -84,10 +96,17 @@ def _format_deterministic_explanation(
         f"(raw weighted score: {raw_score:.1f}/100)."
     ]
     if cap_applied and cap_value is not None:
-        parts.append(
-            f"Score was capped at {cap_value:.1f}/100 due to unmet mandatory requirement(s): "
-            f"{', '.join(capped_by)}."
-        )
+        if raw_score > cap_value:
+            parts.append(
+                f"Score was capped at {cap_value:.1f}/100 due to unmet mandatory requirement(s): "
+                f"{', '.join(capped_by)}."
+            )
+        else:
+            parts.append(
+                f"Mandatory requirement cap ({cap_value:.1f}/100) is active due to unmet "
+                f"requirement(s): {', '.join(capped_by)} "
+                f"(raw score {raw_score:.1f}/100 is already below the cap)."
+            )
     if met_preview:
         parts.append(f"Met or partially met requirements: {met_preview}.")
     if unmet_preview:

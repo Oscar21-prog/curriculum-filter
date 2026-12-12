@@ -24,6 +24,7 @@ $$\text{raw\_score} = \sum_{c} \frac{w_c}{100} \cdot s_c$$
 
 - **Mandatory Requirement Cap (`MUST_HAVE_SCORE_CAP = 60.0`):** If any mandatory requirement is unmet, `overall_score = min(raw_score, MUST_HAVE_SCORE_CAP)`. `MatchResult` always returns both `raw_score` and `overall_score`, `cap_applied`, `cap_value`, `capped_by_requirements`, and an explicit warning.
 - **Substring-Verified Evidence:** `explain_match()` verifies every quoted snippet against the original resume text and drops any quote that is not a verifiable substring, while respecting `output_language` (`auto | es | en`).
+- **Known Matching Limitations (v1):** Category weights (`25/25/25/10/10/5`) are a fixed v1 baseline pending Phase 6 synthetic benchmark evaluation, and `SKILL_SYNONYMS` is a static curated map that does not automatically cover emerging or niche tool aliases.
 
 ## Privacy Note (In-Memory Parsing)
 
