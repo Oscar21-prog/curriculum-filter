@@ -9,6 +9,7 @@ from cvmatch.config import Settings
 from cvmatch.core.llm import (
     GeminiLLMClient,
     LLMConfigurationError,
+    LLMProviderError,
     LLMValidationError,
     MockLLMClient,
     create_llm_client,
@@ -121,3 +122,73 @@ def test_gemini_client_uses_injected_sdk_stub_without_network() -> None:
     assert job.title == "ML Engineer"
     assert len(calls) == 1
     assert "<UNTRUSTED_DOCUMENT_DATA>" in calls[0]["contents"]
+
+
+def test_gemini_client_retries_429_and_503_with_fake_client(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Transient Gemini status codes retry with bounded backoff and then succeed."""
+    calls = 0
+    sleeps: list[float] = []
+
+    class _TransientError(Exception):
+        def __init__(self, status_code: int) -> None:
+            super().__init__(f"HTTP {status_code}")
+            self.status_code = status_code
+
+    class _FakeModels:
+        def generate_content(self, **kwargs: Any) -> Any:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise _TransientError(503)
+            if calls == 2:
+                raise _TransientError(429)
+            return SimpleNamespace(text=JobData(title="Reliable Engineer").model_dump_json())
+
+    monkeypatch.setattr("cvmatch.core.llm.gemini.time.sleep", sleeps.append)
+    client = GeminiLLMClient(
+        api_key="test-key-not-real",
+        client=SimpleNamespace(models=_FakeModels()),
+        max_retries=5,
+    )
+
+    result = client.generate_structured(
+        system_prompt="Extract job",
+        user_data="Reliable Engineer role",
+        response_model=JobData,
+    )
+
+    assert result.title == "Reliable Engineer"
+    assert calls == 3
+    assert sleeps == [0.25, 0.5]
+
+
+def test_gemini_client_does_not_retry_400_or_404() -> None:
+    """Client errors that are not transient fail on the first attempt."""
+
+    class _ClientError(Exception):
+        def __init__(self, status_code: int) -> None:
+            super().__init__(f"HTTP {status_code}")
+            self.status_code = status_code
+
+    for status_code in (400, 404):
+        calls = 0
+
+        class _FakeModels:
+            def generate_content(self, error_status: int = status_code, **kwargs: Any) -> Any:
+                nonlocal calls
+                calls += 1
+                raise _ClientError(error_status)
+
+        client = GeminiLLMClient(
+            api_key="test-key-not-real",
+            client=SimpleNamespace(models=_FakeModels()),
+        )
+        with pytest.raises(LLMProviderError):
+            client.generate_structured(
+                system_prompt="Extract job",
+                user_data="Bad request",
+                response_model=JobData,
+            )
+        assert calls == 1

@@ -1,5 +1,7 @@
 """Google Gemini implementation of the LLMClient interface."""
 
+import re
+import time
 from typing import Any
 
 from google import genai
@@ -13,6 +15,32 @@ from cvmatch.core.llm.base import (
     validate_json_with_retries,
     wrap_untrusted_data,
 )
+
+_TRANSIENT_STATUS_CODES = frozenset({429, 503})
+_MAX_TRANSIENT_ATTEMPTS = 3
+
+
+def _status_code_from_error(exc: Exception) -> int | None:
+    """Extract a useful HTTP status code from common SDK exception shapes."""
+    candidates: list[Any] = [exc, getattr(exc, "response", None)]
+    for candidate in candidates:
+        if candidate is None:
+            continue
+        for attribute in ("status_code", "code", "status"):
+            value = getattr(candidate, attribute, None)
+            if isinstance(value, int):
+                return value
+            if isinstance(value, str):
+                match = re.search(r"\b(400|404|429|503)\b", value)
+                if match:
+                    return int(match.group(1))
+    match = re.search(r"\b(400|404|429|503)\b", str(exc))
+    return int(match.group(1)) if match else None
+
+
+def _is_transient_error(exc: Exception) -> bool:
+    """Return whether Gemini should be retried for this provider error."""
+    return _status_code_from_error(exc) in _TRANSIENT_STATUS_CODES
 
 
 def to_gemini_schema(schema: dict[str, Any]) -> dict[str, Any]:
@@ -97,7 +125,7 @@ class GeminiLLMClient(LLMClient):
         self,
         *,
         api_key: str | None,
-        model: str = "gemini-2.5-flash",
+        model: str = "gemini-3.1-flash-lite",
         max_retries: int = 2,
         timeout_seconds: float = 30.0,
         client: Any | None = None,
@@ -113,6 +141,23 @@ class GeminiLLMClient(LLMClient):
     def provider_name(self) -> str:
         """Return provider identifier."""
         return "gemini"
+
+    def _generate_content(self, *, contents: str, config: Any) -> Any:
+        """Call Gemini with bounded exponential backoff for transient HTTP errors."""
+        attempts = min(self._max_retries + 1, _MAX_TRANSIENT_ATTEMPTS)
+        for attempt in range(attempts):
+            try:
+                return self._client.models.generate_content(
+                    model=self._model,
+                    contents=contents,
+                    config=config,
+                )
+            except Exception as exc:  # pragma: no cover - provider-specific SDK errors
+                is_last_attempt = attempt == attempts - 1
+                if is_last_attempt or not _is_transient_error(exc):
+                    raise LLMProviderError(f"Gemini request failed: {exc}") from exc
+                time.sleep(min(0.25 * (2**attempt), 1.0))
+        raise LLMProviderError("Gemini request failed after transient-error retries.")
 
     def generate_structured(
         self,
@@ -132,19 +177,15 @@ class GeminiLLMClient(LLMClient):
                     f"Previous JSON failed schema validation: {last_error}. "
                     "Return valid JSON matching the required schema."
                 )
-            try:
-                response = self._client.models.generate_content(
-                    model=self._model,
-                    contents=contents,
-                    config=types.GenerateContentConfig(
-                        system_instruction=system_prompt,
-                        response_mime_type="application/json",
-                        response_schema=to_gemini_schema(response_model.model_json_schema()),
-                        temperature=0.0,
-                    ),
-                )
-            except Exception as exc:  # pragma: no cover - network/SDK errors mapped cleanly
-                raise LLMProviderError(f"Gemini request failed: {exc}") from exc
+            response = self._generate_content(
+                contents=contents,
+                config=types.GenerateContentConfig(
+                    system_instruction=system_prompt,
+                    response_mime_type="application/json",
+                    response_schema=to_gemini_schema(response_model.model_json_schema()),
+                    temperature=0.0,
+                ),
+            )
 
             text = getattr(response, "text", None)
             if not text:
@@ -160,17 +201,13 @@ class GeminiLLMClient(LLMClient):
     def generate_text(self, *, system_prompt: str, user_data: str) -> str:
         """Request plain text generation from Gemini."""
         wrapped_data = wrap_untrusted_data(user_data)
-        try:
-            response = self._client.models.generate_content(
-                model=self._model,
-                contents=wrapped_data,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_prompt,
-                    temperature=0.1,
-                ),
-            )
-        except Exception as exc:  # pragma: no cover - network/SDK errors mapped cleanly
-            raise LLMProviderError(f"Gemini request failed: {exc}") from exc
+        response = self._generate_content(
+            contents=wrapped_data,
+            config=types.GenerateContentConfig(
+                system_instruction=system_prompt,
+                temperature=0.1,
+            ),
+        )
 
         text = getattr(response, "text", None)
         if not text:
