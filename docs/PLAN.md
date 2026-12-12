@@ -100,7 +100,7 @@ Personal and protected attributes are isolated into dedicated sub-models so `ano
 - **`AnonymizedCVData`**:
   - Same professional fields as `CVData`, without `contact` or `protected_metadata`, plus:
   - `candidate_id`: `str` (request-scoped identifier such as `Candidate-001`)
-  - `anonymization_report`: `AnonymizationReport` (`redacted_categories`, `redaction_count`, `passed`)
+- `anonymization_report`: `AnonymizationReport` (`redacted_categories`, `redaction_counts`, `redaction_count`, `passed`)
 
 ### `JobData`
 
@@ -192,15 +192,36 @@ Personal and protected attributes are isolated into dedicated sub-models so `ano
    - `MatchResult.warnings`, the category rationale, `CandidateAdvice.location_note`, and a prioritized action explicitly say that location was not evaluated and must be checked by a person.
    - Candidate uploads and job postings remain in memory only; the API does not write request content to logs or files.
 
+7. **Phase 5 recruiter design:**
+   - Anonymization is deterministic and LLM-independent: structured contact/protected fields are removed, and free text is scrubbed case- and accent-insensitively for known names, locations, emails, phones, and personal URLs. Year ranges and technology names are preserved where possible. The result carries category counts without original values.
+   - Candidate identifiers are derived from the anonymized content fingerprint and assigned in sorted fingerprint order, so ranking does not depend on names or upload order. Duplicate fingerprints receive deterministic ordinals; the filename mapping exists only in request memory.
+   - Recruiter ranking sorts by `overall_score` descending, then `raw_score` descending, then met must-have count descending, then anonymous identifier ascending. The ranking is explainable, includes verified evidence, and always carries the human-decision notice.
+   - Recruiter limits are enforced before full processing: configurable maximum resume count, per-file byte limit, and total batch byte limit. Individual parse failures are reported without aborting valid candidates; no uploaded content is persisted or logged.
+
 ## 4. Anonymization and prompt-injection defense
 
 ### Anonymization strategy
 
 - Recruiter mode anonymizes every resume before matching, ranking, or sending content to an LLM.
-- Request-scoped identifiers (`Candidate-001`, `Candidate-002`, ...) are assigned deterministically from request order, never from filenames or personal data.
+- Request-scoped identifiers (`Candidate-001`, `Candidate-002`, ...) are assigned from sorted fingerprints of anonymized professional content, never from names, filenames, or personal data; duplicate fingerprints receive deterministic adjacent ordinals.
 - Names, emails, phone numbers, street addresses, photos, profile URLs, dates of birth, age, gendered self-identifiers, and nationality are removed from both structured fields and free text/PDF metadata.
+- Redaction uses case- and accent-insensitive matching, explicit email/phone/URL patterns, and neutral placeholders. Employment year ranges and known technology names are preserved to avoid false positives.
 - Employment dates are used only for experience duration when needed, never to infer age or graduation recency.
 - Protected-attribute invariance tests assert that identical resumes differing only in name, gender, age, or nationality produce identical scores and rankings.
+
+### Recruiter pipeline
+
+```mermaid
+flowchart LR
+    Upload[Job + N resumes] --> Limits[Count and byte limits]
+    Limits --> Extract[Raw extraction only]
+    Extract --> Redact[Deterministic anonymize_cv]
+    Redact --> Match[Score + embeddings + explain]
+    Match --> Sort[Stable ranking and tie-breaks]
+    Sort --> Output[Anonymous response + human notice]
+```
+
+Only extraction may see raw resume text. The recruiter matching engine, embedding client, explainer, and any later LLM call receive `AnonymizedCVData` or an anonymized source-text serialization. Failed files are returned as safe error records, and valid files continue through the batch.
 
 ### Prompt-injection defense
 
@@ -231,5 +252,5 @@ Personal and protected attributes are isolated into dedicated sub-models so `ano
 - **Phase 2:** PDF (`pymupdf`), DOCX (`python-docx`), and TXT strictly in-memory parsing (`MAX_UPLOAD_SIZE_MB=5`, `MAX_RESUME_PAGES=15`, zero disk persistence), `parse_cv()`, `parse_job()`, Pydantic validation & injection sanitization.
 - **Phase 3:** Multilingual `EmbeddingClient` (`MockEmbeddingClient` + lazy `SentenceTransformersEmbeddingClient`), normalized skill/synonym coverage, deterministic hard rules, weighted `score_match()` (`raw_score` + `MUST_HAVE_SCORE_CAP = 60.0`), and substring-verified `explain_match()` (`auto | es | en`).
 - **Phase 4:** Candidate mode implemented (`generate_candidate_advice()`, `/candidate/analyze`, Streamlit Candidate tab, `docker-compose.yml`, mock-provider API tests, privacy test, and bounded Gemini transient retries).
-- **Phase 5:** Anonymization (`anonymize_cv()`), Recruiter mode (`/recruiter/rank`, Streamlit Recruiter tab, human-decision banner, fairness tests).
+- **Phase 5:** Anonymization (`anonymize_cv()`), Recruiter mode (`/recruiter/rank`, Streamlit Recruiter tab, human-decision banner, stable ranking/tie-breaking, fairness and PII-boundary tests) implemented.
 - **Phase 6:** Synthetic dataset, benchmark evaluation report, test coverage, `docs/responsibility.md`, and final `README.md`.
