@@ -1,0 +1,21 @@
+Title: Junior Data & Analytics Engineer
+Company: Solis Metrics (Synthetic)
+Location: Remote
+Work Mode: remote
+
+Must-Have Requirements:
+- Practical experience with Python and SQL
+- Data analysis with pandas and NumPy
+
+Nice-to-Have Requirements:
+- Dashboarding with Streamlit or scikit-learn basics
+
+Responsibilities:
+- Build reproducible analytics pipelines in Python
+- Clean tabular datasets and publish metric dashboards
+
+Tech Stack:
+Python, pandas, NumPy, SQL, scikit-learn, Streamlit, Git
+
+Languages:
+English (B2)

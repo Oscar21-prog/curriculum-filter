@@ -1,0 +1,22 @@
+Puesto: Desarrollador/a Full-Stack Python y React
+Empresa: BrisaNube (Sintetica)
+Ubicacion: Madrid, Espana
+Modalidad: hybrid
+
+Requisitos obligatorios:
+- 2+ años de experiencia en desarrollo de software
+- Experiencia con Python y REST APIs
+- Experiencia frontend con JavaScript y React
+
+Requisitos valorables:
+- Conocimientos de PostgreSQL o Docker
+
+Responsabilidades:
+- Mantener APIs REST en Python y componentes web en React
+- Escribir pruebas unitarias y colaborar con el equipo tecnico
+
+Stack:
+Python, JavaScript, React, SQL, Git
+
+Idiomas:
+Español (Nativo), Inglés (B1)
