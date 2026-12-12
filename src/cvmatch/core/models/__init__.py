@@ -21,7 +21,7 @@ from cvmatch.core.models.match import (
     MatchResult,
     RequirementAssessment,
 )
-from cvmatch.core.models.ranking import RankedCandidate, RecruiterRanking
+from cvmatch.core.models.ranking import RankedCandidate, RecruiterError, RecruiterRanking
 
 __all__ = [
     "AnonymizationReport",
@@ -44,6 +44,7 @@ __all__ = [
     "ProjectItem",
     "ProtectedMetadata",
     "RankedCandidate",
+    "RecruiterError",
     "RecruiterRanking",
     "RequirementAssessment",
     "ResolvedLanguage",

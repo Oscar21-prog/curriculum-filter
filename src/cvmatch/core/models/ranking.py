@@ -19,6 +19,16 @@ class RankedCandidate(BaseModel):
     anonymization_report: AnonymizationReport
 
 
+class RecruiterError(BaseModel):
+    """Non-fatal failure for one uploaded recruiter-mode resume."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    filename: str
+    code: str
+    message: str
+
+
 class RecruiterRanking(BaseModel):
     """Explained ranking of anonymized candidates for a single job posting."""
 
@@ -26,6 +36,7 @@ class RecruiterRanking(BaseModel):
 
     job_title: str = Field(min_length=1)
     ranked_candidates: list[RankedCandidate] = Field(default_factory=list)
+    errors: list[RecruiterError] = Field(default_factory=list)
     output_language: ResolvedLanguage = "en"
     limitations: list[str] = Field(default_factory=list)
     human_decision_notice: str = HUMAN_DECISION_NOTICE
