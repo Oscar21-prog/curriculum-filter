@@ -47,6 +47,7 @@ class CandidateAdvice(BaseModel):
     rewrite_suggestions: list[SectionSuggestion] = Field(default_factory=list)
     improvement_priorities: list[PriorityAction] = Field(default_factory=list)
     output_language: ResolvedLanguage = "en"
+    location_note: str | None = None
     disclaimer: str = (
         "This advice supports honest resume tailoring and does not guarantee selection."
     )

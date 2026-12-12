@@ -116,6 +116,7 @@ def score_match(
     must_have_score_cap: float | None = None,
     output_language: OutputLanguage = "auto",
     prefer_cv_language: bool = False,
+    evaluate_location: bool = True,
 ) -> MatchResult:
     """Score an anonymized resume against a job posting using fixed 25/25/25/10/10/5 weights."""
     if not isinstance(cv, AnonymizedCVData):
@@ -231,9 +232,22 @@ def score_match(
         exp_rationale = "Job specifies no minimum years; candidate lists no experience entries."
 
     # 5. Languages, location & work mode (10%)
+    location_not_evaluated = job.work_mode in ("onsite", "hybrid") and not evaluate_location
     if job.work_mode in ("remote", "unspecified"):
         mode_subscore = 100.0
         mode_note = f"work_mode={job.work_mode} adds no location penalty."
+    elif location_not_evaluated:
+        mode_subscore = 100.0
+        mode_note = (
+            "Location not evaluated for onsite/hybrid compatibility; candidate location was not "
+            "used in scoring."
+        )
+        if resolved_lang == "es":
+            mode_note = (
+                "Ubicación no evaluada para compatibilidad presencial/híbrida; la ubicación del "
+                "candidato no se utilizó en la puntuación."
+            )
+        warnings.append(mode_note)
     else:
         mode_subscore = 50.0
         mode_note = (
